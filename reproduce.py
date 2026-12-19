@@ -6,6 +6,7 @@ import sys
 root = Path(__file__).resolve().parent
 for folder, scripts in [
     ('linux', ['analysis', 'sensitivity', 'report', 'study', 'study_report', 'verify', 'verify_study']),
+    ('linux/supplement', ['evaluate', 'rates', 'adjust', 'publish', 'verify']),
     ('mac', ['analyze_mac']),
 ]:
     for script in scripts:

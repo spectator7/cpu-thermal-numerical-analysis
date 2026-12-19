@@ -10,6 +10,12 @@
 
 以上为短时观测。不同平台传感器口径不同，未测实际功耗。Mac 采用 PMU 通道均值，不能解释为 CPU 结温。
 
+## 20 毫秒采样与随机区组复验
+
+[补充实验结果](linux/supplement/补充实验.html) · [方法与数据字典](linux/supplement/README.md) · [逐段统计](linux/supplement/trials.csv)
+
+独立采集 10 轮 × 8 种策略的双进程样本，覆盖五种迁移周期和三种固定分配。完整计数与截断计数使用同一批任务，比较时保留全部区组。原实验结论仍按原数据呈现。
+
 ## 双芯粒调度与数值验证
 
 [离线结果页](linux/调度验证.html) · [模型推导、实验设计与数据字典](linux/实验说明.md)
@@ -31,7 +37,13 @@ python3 study.py
 python3 study_report.py
 python3 verify.py
 python3 verify_study.py
-cd ../mac
+cd supplement
+python3 evaluate.py
+python3 rates.py
+python3 adjust.py
+python3 publish.py
+python3 verify.py
+cd ../../mac
 python3 analyze_mac.py
 ```
 
