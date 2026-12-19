@@ -1,0 +1,1 @@
+t=40 s, first 60 run stopped. RuntimeError: ('guard', [76.75, 80.5, 39.25], 28.35696413678065)
