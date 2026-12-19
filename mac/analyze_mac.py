@@ -99,4 +99,4 @@ for m in models:
 save('integration.csv',errors)
 extra='<h2>03　步长减半检验</h2><p>用线性输入拟合参数求解同一验证序列。下表列出相对分段解析解的最大绝对误差（℃）。每个输入切换点都落在步长网格上。该检验只反映积分精度。</p>'+table('步长（秒） Euler 改进Euler RK4',[[v['h']]+[f"{v[m]:.3e}" for m in ['Euler','Heun','RK4']] for v in errors[:4]])
 s=s.replace('<h2>03　结果边界',extra+'<h2>04　结果边界')
-Path('结果.html').write_text(s)
+Path('结果.html').write_text(s,encoding='utf-8')

@@ -1,7 +1,7 @@
 from model import *
 from pathlib import Path
 import json
-p=json.loads(Path('parameters.json').read_text())
+p=json.loads(Path('parameters.json').read_text(encoding='utf-8'))
 g=load('groups.csv')
 labels=dict(A='单核 A',B='单核 B',AA='集中 A',BB='集中 B',AB='均分',M2='迁移 2 s',M4='迁移 4 s')
 groups={r['mode']:r for r in g}
@@ -90,4 +90,4 @@ for r,v in zip(mac,z):r['pred']=v
 html+=f"""<p>Mac · Apple M6。以先前 PMU tdie 通道均值为观测，按前 80 个样本拟合单节点模型，在第 80 秒重新初始化。第二段预测 RMSE 为 {p['mac_rmse']:.2f}℃。通道位置不同，不与 AMD 直接比较绝对温度。</p>"""
 html+=chart(mac,['tdie_mean','pred'],['PMU 均值 / ℃','预测 / ℃'],lo=32,hi=48)
 html+='<h2>05　结果适用范围</h2><p>结论限于该台 5900X 的短时 Python 整数任务。不同核心的频率和后台负载、残余热量与风扇变化均可能影响结果。各策略仅三次，未测任务功耗，不能给出等功耗结论、长期散热能力排名或精确热阻。</p></html>'
-Path('结果.html').write_text(html)
+Path('结果.html').write_text(html,encoding='utf-8')

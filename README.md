@@ -10,7 +10,15 @@
 
 以上为短时观测。不同平台传感器口径不同，未测实际功耗。Mac 采用 PMU 通道均值，不能解释为 CPU 结温。
 
-## 本地复算
+## 双芯粒调度与数值验证
+
+[离线结果页](linux/调度验证.html) · [模型推导、实验设计与数据字典](linux/实验说明.md)
+
+在 15 段双进程实验中，耦合模型预测每段平均芯粒温差的平均绝对误差为 1.47 ℃，静态查表为 2.94 ℃。以训练最快吞吐量的 98% 为门槛，均分在三轮都满足门槛且实测温差最小。峰值排序仍不可靠。
+
+在仓库根目录运行 `python reproduce.py`，即可重建全部离线结果并核验。仅覆盖派生结果，保留原始记录。核验使用 assert，请勿启用 Python 优化模式。
+
+## 分步复算
 
 使用 Python 3.9 或更新版本，无第三方依赖。以下步骤只读取仓库中的数据，不启动负载。生成的 HTML 图表可在浏览器中离线打开。
 
@@ -19,7 +27,10 @@ cd linux
 python3 analysis.py
 python3 sensitivity.py
 python3 report.py
+python3 study.py
+python3 study_report.py
 python3 verify.py
+python3 verify_study.py
 cd ../mac
 python3 analyze_mac.py
 ```

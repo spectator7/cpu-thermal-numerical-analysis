@@ -1,11 +1,15 @@
 # 多核处理器的短时热响应与任务调度实验
 
-数据于 采集。直接打开「结果.html」。复算只需 Python 3.9+ 标准库。进入本目录后运行以下命令，不连接服务器，不会启动负载。
+直接打开[调度验证](调度验证.html)或[原始实验汇总](结果.html)。[实验说明](实验说明.md)给出模型推导和指标定义。复算只需 Python 3.9+ 标准库。进入本目录后运行以下命令，不连接服务器，不会启动负载。
 
 ```sh
 python3 analysis.py
 python3 sensitivity.py
 python3 report.py
+python3 study.py
+python3 study_report.py
+python3 verify.py
+python3 verify_study.py
 ```
 
 ## 数据与设计

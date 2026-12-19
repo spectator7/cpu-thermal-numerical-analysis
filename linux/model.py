@@ -44,7 +44,7 @@ def data(rows):
  y=[(float(r['Tccd1']),float(r['Tccd2'])) for r in rows]
  u=[(int(r['nA']),int(r['nB'])) for r in rows]
  return t,y,u
-def fit2(rows,coupled):
+def fit2(rows,coupled,starts=(),fixed_b=None):
  # Linear superposition in the sum (+) and difference (-) eigenspaces.
  t,y,u=data(rows)
  def fit(a,b):
@@ -53,6 +53,11 @@ def fit2(rows,coupled):
   for sign,rate in [(1,a),(-1,b)]:
    z=y[0][0]+sign*y[0][1];v=[0.]*6
    for i,(j,k) in enumerate(u[:-1]):
+    # Independent training runs: restart at the observed initial condition.
+    if i+1 in starts:
+     z=y[i+1][0]+sign*y[i+1][1]
+     v=[0.]*6
+     continue
     q=exp((t[i]-t[i+1])*rate);g=(1-q)*a/rate
     z*=q
     v=[q*x for x in v];v[j]+=g;v[k+3]+=sign*g
@@ -65,6 +70,14 @@ def fit2(rows,coupled):
    for j in range(i):M[j][i]=M[i][j]
   E=solve(M,rhs)
   return ss-sum(x*d for x,d in zip(E,rhs)),a,b,E
+ if fixed_b is not None:
+  # Profile the loss at fixed difference-mode rate, refitting a and E.
+  assert coupled and .1 <= fixed_b <= 12
+  r=min(fit(.1*(fixed_b/.1)**(i/40),fixed_b) for i in range(41))
+  for step in (.03,.005,.001):
+   r=min([r]+[fit(r[1]*exp(i*step),fixed_b) for i in range(-6,7)
+              if .1<=r[1]*exp(i*step)<=fixed_b])
+  return r[1:]
  r=min(fit(a,a) for a in [0.1*1.25**i for i in range(22)])
  for step in [.3,.14,.065,.03,.015]:
   _,a,b,_=r
@@ -76,6 +89,10 @@ def step2(y,u,h,p,method='exact'):
  A,B=E[u[0]],E[3+u[1]]
  def step(z,L,r):
   w=r*h
+  if method=='backward':
+   return L+(z-L)/(1+w)
+  if method not in ('exact',1,2,4):
+   raise ValueError(method)
   q=exp(-w) if method=='exact' else sum([1,-w,w*w/2,-w**3/6,w**4/24][:method+1])
   return L+(z-L)*q
  s=step(y[0]+y[1],A+B,a)

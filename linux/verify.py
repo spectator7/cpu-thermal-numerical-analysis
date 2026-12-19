@@ -3,7 +3,7 @@ from model import *
 from pathlib import Path
 from collections import Counter
 import json
-p=json.loads(Path('parameters.json').read_text())['dual']
+p=json.loads(Path('parameters.json').read_text(encoding='utf-8'))['dual']
 a,b,E=p
 def rhs(x,u):
  c=(b-a)/2
@@ -31,6 +31,6 @@ for file,n,d in [('main.csv',605,8),('scale.csv',497,6)]:
 assert len(load('trials.csv'))==45
 assert len(load('predictions.csv'))==254
 assert all(abs(float(r['observed'])-int(r['order']))<.05 for r in load('convergence.csv') if r['n']=='64')
-s=Path('结果.html').read_text()
+s=Path('结果.html').read_text(encoding='utf-8')
 assert s.count('<svg')==s.count('</svg>')==5 and s.count('<table')==s.count('</table>')==8
 print('45 段正式实验，15 种配置。收敛阶检查通过，图表数量已核对。')
