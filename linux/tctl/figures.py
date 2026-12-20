@@ -12,10 +12,10 @@ INK, SOFT, GRID = '#191919', '#666666', '#e3e3e3'
 
 
 class Plot:
-    def __init__(self, x, y, xlabel, ylabel, w=760, h=420, logx=False, logy=False):
+    def __init__(self, x, y, xlabel, ylabel, w=600, h=350, logx=False, logy=False):
         self.x, self.y, self.w, self.h = x, y, w, h
         self.logx, self.logy = logx, logy
-        self.left, self.right, self.top, self.bottom = 74, 24, 44, 56
+        self.left, self.right, self.top, self.bottom = 66, 16, 40, 54
         self.out = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w}" height="{h}" '
                     f'font-family="Songti SC, SimSun, Noto Serif CJK SC, serif" font-size="15" fill="{INK}">',
                     f'<rect width="{w}" height="{h}" fill="#ffffff"/>']
@@ -80,7 +80,7 @@ def heating():
         v = [r for r in rows if r['mode'] == m]
         g.dots([(float(r['sec']), float(r['obs'])) for r in v], COLOR[m], 2.6, 0)
         g.line([(float(r['sec']), float(r['model'])) for r in v], INK, 1.8)
-    g.legend([(NAME[m] + '实测', COLOR[m], 'dot') for m in COLOR] + [('模型', INK, 'line')])
+    g.legend([(m + ' 实测', COLOR[m], 'dot') for m in COLOR] + [('模型', INK, 'line')])
     g.save('heating.svg')
 
 
@@ -98,7 +98,7 @@ def switching():
 
 def intermittent():
     rows = [r for r in load('intermittent_curves.csv') if r['held'] == '3']
-    g = Plot((0, 100), (48, 80), '第三轮开始后的时间（秒）', 'Tctl（℃）', w=900)
+    g = Plot((0, 100), (48, 80), '第三轮开始后的时间（秒）', 'Tctl（℃）', w=700)
     g.grid(range(0, 101, 10), range(50, 81, 5))
     on = None
     for r in rows + [dict(busy='0', sec=rows[-1]['sec'])]:
@@ -112,18 +112,16 @@ def intermittent():
     g.dots([(float(r['sec']), float(r['obs'])) for r in rows], COLOR['AA'], 3.2, 0)
     g.line([(float(r['sec']), float(r['model'])) for r in rows], INK, 1.8)
     g.legend([('实测', COLOR['AA'], 'dot'), ('模型（只用第一个实测点起算）', INK, 'line')])
-    g.text(g.w - g.right, 25, '灰色区域为运行 8 秒，其余为休息 6 秒', 'end', SOFT, 13)
     g.save('intermittent.svg')
 
 
 def convergence():
     rows = load('convergence.csv')
     g = Plot((0.05, 2.4), (1e-7, 100), '步长 h（秒）', '最大误差（℃）', logx=True, logy=True)
-    sup = str.maketrans('-0123456789', '⁻⁰¹²³⁴⁵⁶⁷⁸⁹')
     g.grid([.0625, .125, .25, .5, 1, 2], [10. ** k for k in range(-7, 3)],
-           lambda v: f'{v:g}', lambda v: '10' + str(round(log10(v))).translate(sup))
-    style = [('Euler', '显式 Euler（1 阶）', '#257de0'), ('BE', '隐式 Euler（1 阶）', '#f47230'),
-             ('Heun', '改进 Euler（2 阶）', '#00b894'), ('RK4', 'RK4（4 阶）', '#191919')]
+           lambda v: f'{v:g}', lambda v: f'10<tspan dy="-5" font-size="10">{round(log10(v))}</tspan>'.replace('>-', '>−'))
+    style = [('Euler', '显式 Euler', '#257de0'), ('BE', '隐式 Euler', '#f47230'),
+             ('Heun', '改进 Euler', '#00b894'), ('RK4', 'RK4', '#191919')]
     for key, _, c in style:
         pts = [(float(r['h']), float(r['error'])) for r in rows if r['method'] == key]
         g.line(pts, c)
@@ -134,13 +132,12 @@ def convergence():
 
 def crossing():
     rows = [r for r in load('crossing.csv') if r['model'] and r['observed']]
-    g = Plot((0, 8), (0, 8), '实测到达时间（秒）', '模型预测时间（秒）', w=560, h=500)
+    g = Plot((0, 8), (0, 8), '实测到达时间（秒）', '模型预测时间（秒）', w=440, h=400)
     g.grid(range(0, 9), range(0, 9))
     g.line([(0, 0), (8, 8)], SOFT, 1.5, '6 4')
     for m in COLOR:
         g.dots([(float(r['observed']), float(r['model'])) for r in rows if r['mode'] == m], COLOR[m])
     g.legend([(m, COLOR[m], 'dot') for m in COLOR])
-    g.text(g.w - g.right, 25, '虚线表示预测与实测相同', 'end', SOFT, 13)
     g.save('crossing.svg')
 
 
@@ -156,7 +153,6 @@ def cycles():
         g.dots([(float(r['off']), float(r['peak'])) for r in load('cycles.csv')
                 if r['mode'] == m and r['on'] == '2'], COLOR[m])
     g.legend([(NAME[m], COLOR[m], 'line') for m in COLOR])
-    g.text(g.w - g.right, 25, '每次运行 2 秒', 'end', SOFT, 13)
     g.save('cycles.svg')
 
 

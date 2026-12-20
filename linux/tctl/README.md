@@ -94,4 +94,5 @@ $E_u$ 是一直保持放法 $u$ 时最终趋近的温度。放法：AA、BB 为�
 | intermittent*.csv | 原实验逐轮留出的误差、最高温度和曲线 |
 | cycles.csv、rest.csv | 不同节奏的最高温度；最短休息时间。status 为 extrapolated 的行超出 6 秒实测休息范围或无解，不应引用 |
 | convergence.csv、stability.csv、replay.csv | 收敛阶、步长过大时的失稳、实际任务序列上的数值误差 |
+| tccd_check.csv | 原双节点模型的误差按芯粒有无任务拆分（单位 ℃），以及启动后 0.02 秒的温度跳升 |
 | roots.csv | 二分法与 Newton 法的迭代次数和误差 |

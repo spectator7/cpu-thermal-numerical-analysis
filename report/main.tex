@@ -1,0 +1,551 @@
+% !TeX program = xelatex
+% 本文件请使用 XeLaTeX 编译（Overleaf：Menu -> Compiler -> XeLaTeX）。
+% 版式沿用《数值分析》课程项目报告模板。红色文字为待填写内容，提交前须全部处理。
+\documentclass[UTF8,a4paper,zihao=-4]{ctexart}
+
+\usepackage{amsmath,amssymb}
+\usepackage{array,tabularx}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{enumitem}
+\usepackage{geometry}
+\usepackage{xcolor}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+
+\geometry{
+  top=2.54cm,
+  bottom=2.54cm,
+  left=2.80cm,
+  right=2.80cm
+}
+
+\setlength{\parindent}{2em}
+\setlength{\parskip}{0pt}
+\linespread{1.45}
+\setlength{\tabcolsep}{8pt}
+\renewcommand{\arraystretch}{1.35}
+\setlist{nosep,leftmargin=2em}
+
+\ctexset{
+  section={
+    name={},
+    number={},
+    format=\raggedright\zihao{-3}\heiti,
+    beforeskip=1.1em,
+    afterskip=0.7em
+  }
+}
+
+\captionsetup{font=small,labelsep=quad}
+\hypersetup{
+  pdftitle={双芯粒处理器的短时升温预测与任务安排}
+}
+
+\graphicspath{{figures/}}
+\newcommand{\formrow}[1][1.05cm]{\rule{0pt}{#1}}
+\newcommand{\subhead}[1]{\par\vspace{0.4em}\noindent\textbf{#1}}
+\newcommand{\todo}[1]{\textcolor{red}{【待填：#1】}}
+\newcommand{\degC}{\ensuremath{{}^{\circ}\mathrm{C}}}
+\newcommand{\Tctl}{T_{\mathrm{ctl}}}
+\newcommand{\tauup}{\tau_{\uparrow}}
+\newcommand{\taudown}{\tau_{\downarrow}}
+\newcommand{\idle}{\mathrm{idle}}
+
+% 让图表随文字浮动，减少页面空白
+\renewcommand{\topfraction}{0.85}
+\renewcommand{\bottomfraction}{0.7}
+\renewcommand{\textfraction}{0.12}
+\renewcommand{\floatpagefraction}{0.75}
+\pagestyle{plain}
+
+\begin{document}
+
+\begin{center}
+  {\zihao{3}\heiti 双芯粒处理器的短时升温预测与任务安排}
+\end{center}
+
+\section*{一、基本信息}
+
+\noindent
+\begin{tabularx}{\textwidth}{|>{\centering\arraybackslash}p{0.23\textwidth}|X|}
+  \hline
+  \formrow 项目题目 & 双芯粒处理器的短时升温预测与任务安排 \\
+  \hline
+  \formrow 小组编号 & \todo{*班*组} \\
+  \hline
+  \formrow 专业方向 & \todo{专业方向} \\
+  \hline
+  \formrow 指导教师（如有） & \todo{姓名，没有则留空} \\
+  \hline
+  \formrow 提交日期 & \todo{日期} \\
+  \hline
+\end{tabularx}
+
+\vspace{1em}
+\noindent{\heiti 小组成员：}
+\vspace{0.5em}
+
+\noindent
+\begin{tabularx}{\textwidth}{|>{\centering\arraybackslash}p{0.11\textwidth}|>{\centering\arraybackslash}p{0.15\textwidth}|>{\centering\arraybackslash}p{0.15\textwidth}|>{\centering\arraybackslash}p{0.20\textwidth}|X|}
+  \hline
+  \formrow[0.95cm]\heiti 姓名 & \heiti 学号 & \heiti 学院 & \heiti 专业/研究方向 & \centering\arraybackslash\heiti 主要分工 \\
+  \hline
+  \formrow[0.85cm] \textcolor{red}{姓名一} & & & & \\
+  \hline
+  \formrow[0.85cm] \textcolor{red}{姓名二} & & & & \\
+  \hline
+\end{tabularx}
+
+\section*{二、实际问题与专业背景}
+
+处理器运行计算任务时会发热。温度过高时，处理器会降低频率以保护自身，计算随之变慢。怎样在温度限制内安排任务，是动态热管理研究的基本问题\cite{brooks2001}。常见的办法有三种：换一个位置运行、缩短连续运行的时间、在两次运行之间插入休息。要在任务开始之前比较这些办法，就需要预测温度随时间的变化。
+
+本文的研究对象是一台装有 AMD Ryzen 9 5900X 处理器的 Linux 计算机。该处理器有 12 个物理核心，分布在两块芯粒上，每块 6 个。下文把两块芯粒记为 A 和 B。两个计算进程可以都放在 A，可以都放在 B，也可以各放一个。实测表明，放法不同，温度明显不同，完成的计算量却很接近（见表~\ref{tab:observed}）。
+
+本文关心以下三个问题：
+\begin{enumerate}
+  \item 给定温度上限，每种放法最多能连续运行多久？
+  \item 任务中途在两块芯粒之间搬动时，温度怎样变化？
+  \item 如果必须停顿，每次运行之后至少要休息多久？
+\end{enumerate}
+
+若任务会一直运行下去，只需比较各放法最终达到的温度。但许多任务只持续几秒，温度还没有稳定就已结束；反复启停时，温度更是始终在变化。这时只知道最终温度并不够，必须计算整个升温和降温过程。这就是本问题需要数值计算的原因。
+
+\section*{三、数学模型的建立}
+
+\subhead{1、模型建立过程。}
+
+（1）选择温度量。处理器提供多个温度读数。$T_{\mathrm{ccd1}}$ 和 $T_{\mathrm{ccd2}}$ 分别对应两块芯粒，$\Tctl$ 用于风扇控制。Linux 内核文档指出，$\Tctl$ 是一个用于散热控制的非物理温度，并不等于芯片上某一点的真实温度\cite{k10temp}。
+
+我们最初用一个双节点模型预测两个芯粒温度，效果不好。在留出的第三轮数据上，模型的均方根误差为 8.34\,\degC，而直接按进程数查平均温度的误差为 8.41\,\degC，两者几乎相同。把误差拆开后可以看到两个原因：
+\begin{itemize}
+  \item 任务启动后 0.02\,s，有任务的芯粒读数平均已跳升约 31\,\degC。在现有采样间隔下，几乎观察不到升温过程。
+  \item 98\% 的误差平方和来自没有分配任务的芯粒。它们的读数会突然升高，模型的输入中没有能解释这种变化的量。在有任务的芯粒上，双节点模型的误差为 2.04\,\degC，反而大于查平均温度的 1.48\,\degC。
+\end{itemize}
+与之相比，$\Tctl$ 在启动后 0.02\,s 只变化约 0.06\,\degC，随后用几秒时间逐渐上升，适合用微分方程描述。它又是散热控制实际使用的量，所以本文改为预测 $\Tctl$，下文简记为 $T$。
+
+（2）建立方程。把研究对象看成一个等温的整体，设等效热容为 $C$，对环境的等效热阻为 $R$，发热功率为 $P_u$，环境温度为 $T_a$，其中 $u$ 表示任务的放法。这种把热容和热阻集中处理的做法在处理器热模型中很常见\cite{skadron2004}。由能量守恒，
+\begin{equation}\label{eq:energy}
+  C\frac{\mathrm{d}T}{\mathrm{d}t}=P_u-\frac{T-T_a}{R}.
+\end{equation}
+令 $E_u=T_a+RP_u$，$\tau=RC$，式~\eqref{eq:energy} 化为
+\begin{equation}\label{eq:linear}
+  \frac{\mathrm{d}T}{\mathrm{d}t}=\frac{E_u-T}{\tau}.
+\end{equation}
+$E_u$ 是一直保持放法 $u$ 时温度最终趋近的值，$\tau$ 是时间常数，反映变化的快慢。
+
+（3）区分升温和降温。实测中 $\Tctl$ 上升快、下降慢，式~\eqref{eq:linear} 用一个 $\tau$ 不能同时描述两者。因此本文采用
+\begin{equation}\label{eq:model}
+  \frac{\mathrm{d}T}{\mathrm{d}t}=\frac{E_u-T}{\tau(T,u)},\qquad
+  \tau(T,u)=
+  \begin{cases}
+    \tauup, & T<E_u,\\
+    \taudown, & T\ge E_u.
+  \end{cases}
+\end{equation}
+纯粹的热阻热容模型不会产生两个不同的时间常数。$\Tctl$ 的不对称可能来自固件对读数的处理，但我们没有这方面的资料可以证实。所以，$\tauup$、$\taudown$ 和 $E_u$ 只能看作描述读数变化的等效参数，不能由它们推算材料的热阻或热容。
+
+（4）初始条件与输入。初始条件为 $T(0)=T_0$，$T_0$ 取任务开始时的实测读数。放法 $u(t)$ 是分段常值函数，在任务启动、停止或搬动时改变。模型把处理器看成一个整体，没有空间变量，因此不需要边界条件。
+
+（5）模型假设。同一放法的发热功率不变；环境温度不变；放法改变后 $E_u$ 立即改变；不考虑其他后台任务。
+
+\subhead{2、变量、参数与数据。}
+
+本文使用两批实测数据，均来自同一台计算机。每个进程反复计算 0 到 49999 的整数和，用完成的次数衡量计算量。
+\begin{itemize}
+  \item 补充实验：10 轮，每轮按随机顺序运行 8 种策略，每段运行 8\,s，每 0.02\,s 读一次温度。8 种策略包括 AA、BB、AB 三种固定放法，以及两个进程每隔 0.5、1、2、4、6\,s 一起在两块芯粒之间搬动的五种策略，记为 M0.5 至 M6。每段开始前等待处理器降温，任务开始时的 $\Tctl$ 在 43.4 至 58.8\,\degC{} 之间。这批数据没有记录完整的降温过程。
+  \item 原实验：3 轮，每轮 7 段，每段运行 8\,s、休息 6\,s，每 0.5\,s 读一次温度。这批数据连续记录了升温和降温。
+\end{itemize}
+
+主要变量和参数见表~\ref{tab:symbols}，参数值由最小二乘拟合得到，方法见第四部分。方括号内为按整轮重抽样 500 次得到的 95\% 范围。
+
+\begin{table}[!htbp]
+\centering
+\caption{主要变量和参数}\label{tab:symbols}
+\small
+\begin{tabular}{llccl}
+\toprule
+符号 & 含义 & 单位 & 补充实验 & 原实验 \\
+\midrule
+$T$ & 控制温度 $\Tctl$ & \degC & 实测 & 实测 \\
+$u$ & 任务放法 & -- & 已知输入 & 已知输入 \\
+$\tauup$ & 升温时间常数 & s & 1.25 [1.21, 1.29] & 1.29 \\
+$\taudown$ & 降温时间常数 & s & 无数据，取 9.56 & 9.56 \\
+$E_{\mathrm{AA}}$ & 两个进程都在 A 的最终温度 & \degC & 73.1 [72.4, 73.7] & 73.4 \\
+$E_{\mathrm{BB}}$ & 两个进程都在 B 的最终温度 & \degC & 66.0 [65.8, 66.3] & 66.1 \\
+$E_{\mathrm{AB}}$ & 各放一个的最终温度 & \degC & 70.1 [69.7, 70.7] & 72.2 \\
+$E_{\mathrm{A}}$ & 一个进程在 A 的最终温度 & \degC & -- & 71.0 \\
+$E_{\mathrm{B}}$ & 一个进程在 B 的最终温度 & \degC & -- & 66.2 \\
+$E_{\idle}$ & 空闲时的最终温度 & \degC & -- & 37.7 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+两批独立实验求出的 $\tauup$、$E_{\mathrm{AA}}$ 和 $E_{\mathrm{BB}}$ 都很接近。$E_{\mathrm{AB}}$ 相差约 2\,\degC，一个可能的原因是原实验每轮更换核心，而补充实验始终使用同一对核心。$E_{\idle}$ 的可靠性较低，因为每次休息只有 6\,s，温度远没有降到稳定值，该参数实际上是外推的结果。
+
+测试时的散热器为\todo{型号，风冷或水冷；如无记录请写“未记录”}，室温为\todo{温度；如无记录请写“未记录”}。
+
+\subhead{3、实际问题中的计算目标。}
+
+设温度上限为 $L$。对应前述三个问题，需要计算：
+\begin{enumerate}
+  \item 到达时间 $t_L$，即满足 $T(t_L)=L$ 的最早时刻。若温度始终低于 $L$，则该放法可以一直运行。
+  \item 任务搬动过程中的温度曲线 $T(t)$ 及其最大值。
+  \item 最短休息时间。反复“运行 $s$ 秒、休息 $r$ 秒”，温度变化稳定后，记每轮的最高温度为 $T_{\mathrm{pk}}(s,r)$，求满足 $T_{\mathrm{pk}}(s,r)\le L$ 的最小 $r$。
+\end{enumerate}
+
+本文以 $L=70\,\degC$ 为主要算例。这是为比较不同放法而选取的数值，不是该处理器的额定温度限制。它介于 AA 和 BB 的最终温度之间，能够区分“会超温”和“不会超温”两种情况。
+
+\section*{四、数值方法与计算结果}
+
+\subhead{1、所采用的数值方法。}
+
+（1）微分方程的数值解。记 $f(T)=(E_u-T)/\tau(T,u)$，步长为 $h$。本文比较四种单步方法\cite{sun2023}：
+\begin{align}
+  \text{显式 Euler：}\quad & T_{n+1}=T_n+hf(T_n), \label{eq:euler}\\
+  \text{隐式 Euler：}\quad & T_{n+1}=T_n+hf(T_{n+1}), \label{eq:be}\\
+  \text{改进 Euler：}\quad & T_{n+1}=T_n+\tfrac h2\bigl[f(T_n)+f(T_n+hf(T_n))\bigr], \label{eq:heun}\\
+  \text{RK4：}\quad & T_{n+1}=T_n+\tfrac h6(K_1+2K_2+2K_3+K_4), \label{eq:rk4}
+\end{align}
+其中 $K_1=f(T_n)$，$K_2=f(T_n+\frac h2K_1)$，$K_3=f(T_n+\frac h2K_2)$，$K_4=f(T_n+hK_3)$。隐式 Euler 的解与 $T_n$ 位于 $E_u$ 的同一侧，$\tau$ 不变，因此可以直接解出
+\[
+  T_{n+1}=\frac{T_n+wE_u}{1+w},\qquad w=\frac h\tau .
+\]
+
+放法不变时，温度只会趋近 $E_u$ 而不会越过它，$\tau$ 保持不变，方程有解析解
+\begin{equation}\label{eq:exact}
+  T(t+h)=E_u+\bigl[T(t)-E_u\bigr]e^{-h/\tau}.
+\end{equation}
+式~\eqref{eq:exact} 为检验数值方法提供了准确的基准。数值方法则不依赖这一特殊形式：如果以后让发热功率随温度变化，一般就没有这样简单的解析解，而式~\eqref{eq:euler}--\eqref{eq:rk4} 仍可使用。
+
+稳定性方面，在升温段对误差逐步递推，四种方法每步的放大因子依次为 $1-w$、$1/(1+w)$、$1-w+\frac{w^2}{2}$ 和 $1-w+\frac{w^2}{2}-\frac{w^3}{6}+\frac{w^4}{24}$。要求其绝对值小于 1，显式 Euler 和改进 Euler 需 $h<2\tauup\approx2.50$\,s，RK4 约需 $h<2.785\,\tauup\approx3.48$\,s，隐式 Euler 对步长没有限制。
+
+（2）参数的最小二乘拟合。设第 $k$ 个观测时刻的实测温度为 $y_k$，模型预测为 $T_k$，求参数使
+\begin{equation}\label{eq:lsq}
+  J(\tauup,\taudown,E)=\sum_k(T_k-y_k)^2
+\end{equation}
+最小。由式~\eqref{eq:exact} 可知，如果固定两个时间常数，并已知每个间隔是升温还是降温，则 $T_k$ 对各个 $E_u$ 是线性的，可写成 $T_k=b_k+\sum_u c_{k,u}E_u$。此时 $E$ 由正规方程
+\begin{equation}\label{eq:normal}
+  C^{\mathsf T}C\,E=C^{\mathsf T}(y-b)
+\end{equation}
+确定，用列主元消元法求解。于是只需搜索两个非线性参数。这种把线性参数和非线性参数分开处理的思想见文献~\cite{golub1973}。具体步骤如下：
+\begin{enumerate}
+  \item 先假设空闲时为降温，其余时间为升温。
+  \item 在对数网格上粗搜 $(\tauup,\taudown)$，每个网格点解一次式~\eqref{eq:normal}。再逐级缩小步长细搜，最终分辨率为 0.2\%。
+  \item 用得到的参数重新模拟，更新每个间隔的升降温方向。
+  \item 若方向不再变化则停止，否则回到第 2 步。
+\end{enumerate}
+
+（3）求到达时间。问题 1 化为求 $g(t)=T(t)-L$ 的零点。程序用 RK4 以 0.05\,s 的步长推进，找到温度越过 $L$ 的那一步，再在该步内用二分法求准确时刻。本文另用 Newton 法
+\[
+  t_{k+1}=t_k-\frac{T(t_k)-L}{f(T(t_k))}
+\]
+求解同一问题，用于比较。当 $T_0<L<E_u$ 时，还可由式~\eqref{eq:exact} 得到
+\begin{equation}\label{eq:tl}
+  t_L=\tauup\ln\frac{E_u-T_0}{E_u-L}.
+\end{equation}
+
+（4）求最短休息时间。用 RK4 反复模拟“运行、休息”，直到相邻两轮的最高温度相差不超过 $10^{-6}$\,\degC。记 $\alpha=e^{-s/\tauup}$，$\beta=e^{-r/\taudown}$，由每轮首尾温度相等可得解析结果
+\begin{equation}\label{eq:peak}
+  T_{\mathrm{pk}}(s,r)=\frac{E_u(1-\alpha)+\alpha E_{\idle}(1-\beta)}{1-\alpha\beta}.
+\end{equation}
+RK4 的结果用式~\eqref{eq:peak} 核对，再对 $T_{\mathrm{pk}}(s,r)=L$ 用二分法求 $r$。
+
+以上计算涉及课程中的常微分方程数值解、最小二乘、线性方程组直接解法和非线性方程求根。
+
+\subhead{2、计算实现。}
+
+程序用 Python 编写，只使用标准库，Python 3.9 及以上版本均可运行。计算部分包括以下文件：\texttt{thermal.py} 实现方程、数值解法、拟合和求根；\texttt{study.py} 读取数据并生成全部结果表；\texttt{figures.py} 绘图；\texttt{verify.py} 独立核验。全部计算在一台笔记本电脑上约需 3\,s。复现步骤见附录~A。
+
+\subhead{3、数值试验与结果验证。}
+
+（1）步长加密。取放法 AA，从 54.3\,\degC{} 开始计算 8\,s，以解析解为基准，比较各步上的最大误差。结果见表~\ref{tab:conv} 和图~\ref{fig:conv}。阶数由 $p=\log_2(e_{2h}/e_h)$ 计算。
+
+\begin{table}[!htbp]
+\centering
+\caption{最大误差（\degC）与观测收敛阶}\label{tab:conv}
+\small
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{ccccccccc}
+\toprule
+ & \multicolumn{2}{c}{显式 Euler} & \multicolumn{2}{c}{隐式 Euler} & \multicolumn{2}{c}{改进 Euler} & \multicolumn{2}{c}{RK4} \\
+$h$/s & 误差 & 阶 & 误差 & 阶 & 误差 & 阶 & 误差 & 阶 \\
+\midrule
+0.5    & 1.679 & 1.48 & 1.188 & 0.75 & $2.49\times10^{-1}$ & 2.42 & $2.03\times10^{-3}$ & 4.48 \\
+0.25   & 0.755 & 1.15 & 0.639 & 0.89 & $5.38\times10^{-2}$ & 2.21 & $1.09\times10^{-4}$ & 4.22 \\
+0.125  & 0.361 & 1.07 & 0.332 & 0.94 & $1.24\times10^{-2}$ & 2.11 & $6.28\times10^{-6}$ & 4.12 \\
+0.0625 & 0.176 & 1.03 & 0.169 & 0.97 & $2.99\times10^{-3}$ & 2.06 & $3.77\times10^{-7}$ & 4.06 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.80\textwidth]{convergence.pdf}
+\caption{四种方法的步长加密结果}\label{fig:conv}
+\end{figure}
+
+步长减小时，四种方法的观测阶分别趋近 1、1、2、4，与理论一致。高阶方法每步的计算量更大，但总体仍然更省：RK4 取 $h=0.5$\,s 时共计算 64 次 $f$，误差约 0.002\,\degC；改进 Euler 取 $h=0.125$\,s 时需计算 128 次，误差约 0.012\,\degC。因此后续计算采用 RK4。
+
+（2）稳定性。把步长放大到接近稳定界限，计算到 60\,s，此时准确温度已基本稳定在 $E_{\mathrm{AA}}$。误差见表~\ref{tab:stab}。
+
+\begin{table}[!htbp]
+\centering
+\caption{大步长下计算到 60\,s 的误差（\degC）}\label{tab:stab}
+\small
+\begin{tabular}{ccccc}
+\toprule
+$h$/s & 显式 Euler & 隐式 Euler & 改进 Euler & RK4 \\
+\midrule
+2 & $4.5\times10^{-6}$ & $6.5\times10^{-12}$ & $1.9\times10^{-4}$ & $<10^{-12}$ \\
+3 & $1.6\times10^{4}$ & $4.3\times10^{-10}$ & $5.0\times10^{4}$ & $1.8\times10^{-4}$ \\
+4 & $2.6\times10^{6}$ & $8.3\times10^{-9}$ & $1.9\times10^{8}$ & $1.7\times10^{5}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+$h=3$\,s 超过了显式 Euler 和改进 Euler 的界限 2.50\,s，两者发散，而 RK4 仍然稳定。$h=4$\,s 超过 RK4 的界限 3.48\,s，RK4 也发散。隐式 Euler 始终稳定。试验结果与理论界限一致。表中的巨大数值是算法发散造成的，与实际温度无关。为便于和理论对照，本试验中升温和降温取相同的时间常数。
+
+（3）求根方法比较。对 AA 分别求到达 64、66、68、70、72\,\degC{} 的时间，容差为 $10^{-8}$。二分法从区间 $[0,20]$\,s 出发，每次都需要 31 次迭代；Newton 法从 $t=0$ 出发，只需 6 至 8 次。$T(t)$ 在升温段单调递增且上凸，从左侧出发的 Newton 迭代会单调趋近零点，所以这里不必担心发散。“RK4 推进加步内二分”得到的时间与式~\eqref{eq:tl} 相差不超过 $10^{-7}$\,s。
+
+（4）拟合程序的检验。先用一组已知参数生成模拟数据，再用拟合程序反求。两个时间常数的相对误差都小于 0.3\%，各 $E_u$ 的误差都小于 0.1\,\degC，说明程序能够正确找回参数。
+
+（5）与实测数据比较。每次留出一整轮，用其余各轮求参数，再预测留出的一轮。预测时只使用第一个实测温度，之后不再用实测值修正。对照方法是按当前放法查训练数据的平均温度。结果见表~\ref{tab:valid}，表中数值为各段（原实验为各轮）均方根误差的平均值。
+
+\begin{table}[!htbp]
+\centering
+\caption{留出数据上的均方根误差（\degC）}\label{tab:valid}
+\small
+\begin{tabular}{lcccc}
+\toprule
+数据 & 段数或轮数 & 本文模型 & 不区分升降温 & 查平均温度 \\
+\midrule
+补充实验，AA & 10 段 & 0.94 & 0.94 & 4.53 \\
+补充实验，BB & 10 段 & 0.32 & 0.32 & 2.87 \\
+补充实验，AB & 10 段 & 0.77 & 0.77 & 3.68 \\
+三种固定放法平均 & 30 段 & 0.68 & 0.68 & 3.69 \\
+\midrule
+五种搬动策略平均 & 50 段 & 0.69 & 1.41 & 4.88 \\
+\midrule
+原实验，运行 8\,s、休息 6\,s & 3 轮 & 1.57 & 2.15 & 4.29 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+固定放法的温度只升不降，是否区分升降温没有影响。对这部分数据，我们还用了一个更强的对照：把训练数据按时刻平均，得到每种放法的平均升温曲线，其误差为 0.91\,\degC。本文模型的误差为 0.68\,\degC，优势不大，主要来自它能够考虑每次不同的初始温度。
+
+模型更重要的作用体现在任务搬动时。五种搬动策略的数据没有参与任何拟合，模型只用固定放法的参数和原实验的 $\taudown$ 进行预测，误差为 0.69\,\degC，与固定放法相当。需要说明的是，“区分升降温”是我们查看原实验第三轮的误差后作出的修改，因此表中最后一行的比较不完全独立于模型选择；搬动策略的 50 段数据才是对这一修改的独立检验。
+
+\subhead{4、计算结果及其实际解释。}
+
+（1）放法对温度和计算量的影响。补充实验的直接观测结果见表~\ref{tab:observed}。BB 的最高温度比 AA 平均低 7.3\,\degC，比 AB 平均低 4.0\,\degC，在全部 10 轮中都是最低的。计算速度方面，按轮配对比较，BB 比 AA 平均低 147 次/秒，95\% 置信区间为 $[-387,93]$；AB 比 BB 平均高 46 次/秒，区间为 $[-174,266]$。两个区间都包含零，现有数据不能确定 BB 更慢，也不能证明它们速度相同。
+
+\begin{table}[!htbp]
+\centering
+\caption{三种固定放法的实测结果（各 10 段，均值 $\pm$ 样本标准差）}\label{tab:observed}
+\small
+\begin{tabular}{lccc}
+\toprule
+放法 & 起始 $\Tctl$/\degC & 最高 $\Tctl$/\degC & 完成次数/（次/秒） \\
+\midrule
+AA（都在 A） & 54.4 & $73.5\pm1.0$ & $5713\pm91$ \\
+BB（都在 B） & 54.3 & $66.2\pm0.3$ & $5566\pm301$ \\
+AB（各放一个） & 54.3 & $70.2\pm1.0$ & $5612\pm85$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+（2）连续运行多久会到达上限。图~\ref{fig:heating} 给出第 8 轮的预测与实测。BB 的曲线几乎重合，AA 和 AB 在后期分别偏高约 2\,\degC{} 和 1\,\degC，反映了各轮之间的差别。
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.84\textwidth]{heating.pdf}
+\caption{连续运行时的升温过程（第 8 轮，该轮未参与拟合）}\label{fig:heating}
+\end{figure}
+
+用全部 30 段固定放法的数据求参数，从平均起始温度 54.3\,\degC{} 出发，到达不同上限的时间见表~\ref{tab:limits}。
+
+\begin{table}[!htbp]
+\centering
+\caption{从 54.3\,\degC{} 开始连续运行到达上限的时间（s），方括号为重抽样 95\% 范围}\label{tab:limits}
+\small
+\begin{tabular}{lccc}
+\toprule
+放法 & $L=66\,\degC$ & $L=68\,\degC$ & $L=70\,\degC$ \\
+\midrule
+AA & 1.22 [1.15, 1.29] & 1.64 [1.53, 1.75] & 2.26 [2.06, 2.49] \\
+AB & 1.68 [1.56, 1.79] & 2.50 [2.25, 2.78] & 不能确定 \\
+BB & 不能确定 & 不会到达 & 不会到达 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+上限为 70\,\degC{} 时，AA 大约只能连续运行 2.3\,s，BB 可以一直运行。AB 的最终温度约为 70.1\,\degC，与上限几乎相等，模型无法判断它会不会到达。从式~\eqref{eq:tl} 可以看出原因：
+\[
+  \frac{\partial t_L}{\partial L}=\frac{\tauup}{E_u-L},
+\]
+当 $L$ 接近 $E_u$ 时，该导数趋于无穷，参数的微小误差会使 $t_L$ 发生很大变化。这说明原问题在这里是病态的，提高数值方法的精度无济于事。500 次重抽样中，AB 有 32\% 的结果始终到不了 70\,\degC，BB 有 39\% 的结果始终到不了 66\,\degC。实际安排任务时，应当把这两种情况视为有超温风险。
+
+图~\ref{fig:crossing} 比较了预测与实测的到达时间。对 30 段数据和 60 至 70\,\degC{} 的 6 个上限，共有 180 种情况，其中 168 种正确判断了 8\,s 内是否到达。其余 12 种全部属于 AB 对 70\,\degC{} 或 BB 对 66\,\degC，即上面分析的病态情形。上限为 64\,\degC{} 时，预测时间的平均绝对误差为 0.08\,s；上限为 70\,\degC{} 时增大到 0.66\,s，最大为 2.01\,s。可见表~\ref{tab:limits} 的方括号只反映参数的不确定性，单次运行的波动更大。
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.60\textwidth]{crossing.pdf}
+\caption{到达各温度上限的预测时间与实测时间。虚线表示两者相同}\label{fig:crossing}
+\end{figure}
+
+（3）任务搬动时的温度。图~\ref{fig:switching} 是每 2\,s 搬动一次的例子。任务搬到较凉的芯粒后，实测温度只缓慢下降。不区分升降温的模型在第 6\,s 偏低约 2.5\,\degC，本文模型则与实测接近。由于降温很慢，来回搬动并不能得到两种放法的平均效果，最高温度仍主要由较热的 AA 决定。只为降温而把任务在两块芯粒之间来回搬动，不如一直放在 B。
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.84\textwidth]{switching.pdf}
+\caption{两个进程每 2\,s 搬动一次（第 8 轮，搬动数据未参与拟合）}\label{fig:switching}
+\end{figure}
+
+（4）反复启停与最短休息时间。图~\ref{fig:intermittent} 用前两轮求参数，连续预测第三轮约 98\,s 的温度。模型重现了升温和降温的总体过程，但在 42 至 70\,s 之间明显偏低。这一轮的均方根误差为 2.31\,\degC，是三轮中最大的。三轮共 21 段，每段最高温度的平均绝对误差为 1.07\,\degC，最大为 2.39\,\degC。
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\textwidth]{intermittent.pdf}
+\caption{反复运行 8\,s、休息 6\,s 时的温度（第三轮）。灰色区域为运行，其余为休息}\label{fig:intermittent}
+\end{figure}
+
+用原实验的参数计算不同节奏。图~\ref{fig:cycles} 给出每次运行 2\,s 时，稳定后的最高温度与休息时间的关系。上限为 70\,\degC{} 时所需的最短休息时间见表~\ref{tab:rest}。
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.84\textwidth]{cycles.pdf}
+\caption{每次运行 2\,s 时，休息时间对最高温度的影响（仿真）}\label{fig:cycles}
+\end{figure}
+
+\begin{table}[!htbp]
+\centering
+\caption{上限 70\,\degC{} 时每轮的最短休息时间（仿真，未经实测检验）}\label{tab:rest}
+\small
+\begin{tabular}{lcc}
+\toprule
+放法 & 每次运行 1\,s & 每次运行 2\,s \\
+\midrule
+AA & 1.3\,s & 4.8\,s \\
+AB & 0.8\,s & 2.8\,s \\
+BB & 不需要 & 不需要 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+对 AA 和 AB，把每次运行的时间缩短一半，所需休息时间减少一半以上，因此短时多次比长时少次更有利。表~\ref{tab:rest} 有两点限制。第一，实测只有“运行 8\,s、休息 6\,s”这一种节奏，表中的节奏没有实测过。第二，最高温度的预测误差可达约 2.4\,\degC，实际使用时应当留出余量，例如按 67.5\,\degC{} 而不是 70\,\degC{} 设计。计算中若所需休息时间超过 6\,s，就超出了降温数据的范围，本文不给出数值。
+
+\subhead{5、模型误差与数值误差分析。}
+
+在原实验第三轮的任务序列上，以分段解析解为基准，RK4 取 $h=0.125$\,s 时最大误差约为 $6\times10^{-6}$\,\degC。而在留出检验中，模型在该轮与实测的均方根误差约为 2.3\,\degC，大了五个数量级以上。所以，本文结果与实测的差别几乎全部来自模型、参数和数据，继续减小步长没有意义。若改用显式 Euler 并取 $h=0.5$\,s，最大误差为 1.67\,\degC，与模型误差相当，数值误差就不能忽略了。
+
+模型、参数和数据方面的误差主要有：
+\begin{itemize}
+  \item 同一放法的最终温度在各轮之间并不相同。AA 最高温度的样本标准差为 1.0\,\degC，而模型对所有轮次使用同一个 $E_{\mathrm{AA}}$。
+  \item 后台任务、频率、风扇转速和环境温度都可能变化，模型没有把它们作为输入。
+  \item 实际降温过程不一定是指数形式。原实验第三轮休息段的均方根误差为 2.97\,\degC，大于运行段的 1.65\,\degC。
+  \item $E_{\idle}$ 由外推得到，三次留出拟合的结果在 34.4 至 40.5\,\degC{} 之间。休息 6\,s 以内的预测受它影响较小，更长的休息时间则不可靠。
+\end{itemize}
+
+\section*{五、模型与算法的评价及改进}
+
+本文模型只有少数几个参数，计算量很小，能够在任务开始之前预测温度，并能处理初始温度不同、任务搬动和反复启停等情况。它适用于这台计算机、同类计算任务和数秒到数十秒的时间范围。换用其他处理器、散热器或任务后，需要重新测量并拟合参数。进程数更多时的 $E_u$ 也不能由现有结果推出。
+
+可以从以下几方面改进：
+\begin{enumerate}
+  \item 补测较短的运行和休息节奏，例如运行 2\,s、休息 3\,s 或 5\,s，直接检验表~\ref{tab:rest}。
+  \item 记录一次较长的降温过程，例如 60\,s，以便可靠地确定 $E_{\idle}$，并检验降温是否符合指数规律。
+  \item 测量处理器功耗，把 $E_u$ 表示为功耗的函数，使模型能够预测没有测过的任务。若进一步考虑功耗随温度变化，方程一般不再有式~\eqref{eq:exact} 这样的解析解，需要依靠本文的数值方法求解。
+  \item 用运行中的实测温度不断修正预测，以减小各轮之间差别的影响。
+  \item 算法方面，目前的时间常数用网格搜索求得，可靠但不够快。参数增多后，可以改用 Gauss--Newton 等迭代方法。
+\end{enumerate}
+
+\section*{六、结论}
+
+本文研究了两个计算进程在双芯粒处理器上的不同放法，用区分升温和降温的一阶微分方程预测控制温度 $\Tctl$，得到以下结论：
+\begin{enumerate}
+  \item 上限为 70\,\degC、从 54.3\,\degC{} 开始时，两个进程都放在 A 约可连续运行 2.3\,s；都放在 B 可以一直运行；各放一个时最终温度与上限几乎相等，不能保证不超温。在这台计算机上，都放在 B 的温度最低，现有数据不能确定它的计算速度更低。
+  \item 任务在两块芯粒之间搬动时，温度上升快、下降慢，来回搬动的最高温度主要由较热的芯粒决定。模型对未参与拟合的 50 段搬动数据，均方根误差为 0.69\,\degC，查平均温度的误差为 4.88\,\degC。
+  \item 若必须使用 A 并满足 70\,\degC{} 的上限，仿真表明每运行 1\,s 约需休息 1.3\,s，每运行 2\,s 约需休息 4.8\,s。这一结果尚待实测检验，使用时应留出余量。
+  \item 四种数值方法的收敛阶和稳定界限均与理论一致。RK4 的误差远小于模型误差，提高预测精度的关键在于改进模型和数据，而不是减小步长。
+\end{enumerate}
+
+\begin{thebibliography}{9}
+
+\bibitem{brooks2001}
+Brooks D, Martonosi M. Dynamic thermal management for high-performance microprocessors[C]//Proceedings of the 7th International Symposium on High-Performance Computer Architecture. Monterrey, Mexico: IEEE, 2001: 171--182.
+
+\bibitem{k10temp}
+The Linux Kernel documentation. Kernel driver k10temp[EB/OL]. \url{https://docs.kernel.org/hwmon/k10temp.html}. \todo{访问日期}
+
+\bibitem{skadron2004}
+Skadron K, Stan M R, Sankaranarayanan K, et al. Temperature-aware microarchitecture: Modeling and implementation[J]. ACM Transactions on Architecture and Code Optimization, 2004, 1(1): 94--125.
+
+\bibitem{golub1973}
+Golub G H, Pereyra V. The differentiation of pseudo-inverses and nonlinear least squares problems whose variables separate[J]. SIAM Journal on Numerical Analysis, 1973, 10(2): 413--432.
+
+\bibitem{sun2023}
+孙志忠, 袁慰平, 闻震初. 数值分析[M]. 4 版. 南京: 东南大学出版社, 2023.
+
+\end{thebibliography}
+
+\section*{附录A 程序与数据说明}
+
+\subhead{1、文件。}程序和数据随报告一并提交，主要文件如下。
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{lX}
+\toprule
+文件 & 内容 \\
+\midrule
+\texttt{reproduce.py} & 一键重算全部结果 \\
+\texttt{linux/main.csv} & 原实验数据，3 轮，每 0.5\,s 一点 \\
+\texttt{linux/supplement/observations.csv} & 补充实验数据，80 段，每 0.02\,s 一点 \\
+\texttt{linux/supplement/collect.py} & 补充实验的采集程序 \\
+\texttt{linux/tctl/thermal.py} & 方程、数值解法、拟合和求根 \\
+\texttt{linux/tctl/study.py} & 本文全部计算，生成各结果表 \\
+\texttt{linux/tctl/figures.py} & 绘制本文插图 \\
+\texttt{linux/tctl/verify.py} & 独立核验 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subhead{2、运行方法。}需要 Python 3.9 或以上版本，不需要安装其他软件包。在程序根目录运行
+\begin{verbatim}
+python3 reproduce.py
+\end{verbatim}
+即可重算全部结果。若只计算本文的内容，进入 \texttt{linux/tctl} 目录，依次运行
+\begin{verbatim}
+python3 study.py
+python3 figures.py
+python3 verify.py
+\end{verbatim}
+以上程序只读取已有数据，不会启动测试负载。任何一项核验不通过，\texttt{verify.py} 都会报错。
+
+\subhead{3、报告中的表与结果文件的对应关系。}结果文件都在 \texttt{linux/tctl} 目录下，表~\ref{tab:observed} 除外。
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{lX}
+\toprule
+报告内容 & 结果文件 \\
+\midrule
+表~\ref{tab:symbols} & \texttt{parameters.json} \\
+表~\ref{tab:conv}、表~\ref{tab:stab} & \texttt{convergence.csv}、\texttt{stability.csv} \\
+表~\ref{tab:valid} & \texttt{validation.csv}、\texttt{intermittent.csv} \\
+表~\ref{tab:observed} & \texttt{linux/supplement} 下的 \texttt{summary.csv}、\texttt{paired.csv} \\
+表~\ref{tab:limits}、表~\ref{tab:rest} & \texttt{limits.csv}、\texttt{rest.csv} \\
+到达时间的比较 & \texttt{crossing.csv} \\
+双节点模型的误差分解 & \texttt{tccd\_check.csv} \\
+任务序列上的数值误差 & \texttt{replay.csv} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\end{document}

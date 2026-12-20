@@ -217,8 +217,33 @@ def solvers(p, T0):
     save('roots.csv', rows)
 
 
+# ---------- 换模型的依据：原双节点模型预测 Tccd 的误差来自哪里 ----------
+
+def tccd_check(raw_supplement):
+    """把原模型第三轮留出误差按“该芯粒当时有无任务”拆开，并统计启动瞬间的跳升。"""
+    test = load('../main.csv')[408:]
+    pred = [r for r in load('../predictions.csv') if r['dataset'] == 'test']
+    assert len(test) == len(pred)
+    rows = []
+    for model in ('static', 'dual'):
+        err = {'busy': [], 'idle': []}
+        for before, now in zip(test, pred[1:]):
+            for side, count in (('A', 'nA'), ('B', 'nB')):
+                err['busy' if int(before[count]) else 'idle'].append(float(now[side]) - float(now[model + side]))
+        total = err['busy'] + err['idle']
+        for part, e in (('all', total), ('busy', err['busy']), ('idle', err['idle'])):
+            rows.append(dict(item=model + '_' + part, n=len(e), value=rms(e),
+                             share=sum(x * x for x in e) / sum(x * x for x in total)))
+    for mode, channel in (('AA', 'Tccd1'), ('BB', 'Tccd2'), ('AA', 'Tctl'), ('BB', 'Tctl')):
+        at = {k: mean(float(r[channel]) for r in raw_supplement if r['mode'] == mode and r['tick'] == k)
+              for k in ('0', '1')}
+        rows.append(dict(item=f'jump_{mode}_{channel}', n=10, value=at['1'] - at['0'], share=''))
+    save('tccd_check.csv', rows)
+
+
 def main():
     segs = supplement()
+    tccd_check(load('../supplement/observations.csv'))
     q, folds = intermittent()
     schedule(q, folds)
     p, boots, T0 = continuous(segs, q.tau_down)
