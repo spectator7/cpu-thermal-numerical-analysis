@@ -10,6 +10,12 @@
 
 以上为短时观测。不同平台传感器口径不同，未测实际功耗。Mac 采用 PMU 通道均值，不能解释为 CPU 结温。
 
+## Tctl 升温模型：能连续运行多久
+
+[方法、检验和结论](linux/tctl/README.md)
+
+给定温度上限，预测各放法能连续运行多久、需要休息多久。升温和降温使用不同的时间常数。任务来回迁移的 50 段数据未参与拟合，预测 RMSE 为 0.69 ℃，按放法查平均温度为 4.88 ℃。
+
 ## 20 毫秒采样与随机区组复验
 
 [补充实验结果](linux/supplement/补充实验.html) · [方法与数据字典](linux/supplement/README.md) · [逐段统计](linux/supplement/trials.csv)
@@ -42,6 +48,10 @@ python3 evaluate.py
 python3 rates.py
 python3 adjust.py
 python3 publish.py
+python3 verify.py
+cd ../tctl
+python3 study.py
+python3 figures.py
 python3 verify.py
 cd ../../mac
 python3 analyze_mac.py

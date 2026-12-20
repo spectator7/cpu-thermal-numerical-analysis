@@ -7,6 +7,7 @@ root = Path(__file__).resolve().parent
 for folder, scripts in [
     ('linux', ['analysis', 'sensitivity', 'report', 'study', 'study_report', 'verify', 'verify_study']),
     ('linux/supplement', ['evaluate', 'rates', 'adjust', 'publish', 'verify']),
+    ('linux/tctl', ['study', 'figures', 'verify']),
     ('mac', ['analyze_mac']),
 ]:
     for script in scripts:
